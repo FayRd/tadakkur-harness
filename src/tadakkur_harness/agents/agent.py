@@ -1,8 +1,8 @@
 from langchain.agents import create_agent
 from langgraph.checkpoint.memory import InMemorySaver
 from tools.get_weather import get_weather
-from prompts.assistant_prompts import prompts
-from configs.config import OLLAMA_MODEL
+from prompts.assistant_prompts import taddakur_agent
+from configs.config import OLLAMA_MODEL, MAX_MESSAGES_COUNT, GET_RESPONSE_RETRY_COUNT
 from datetime import datetime, timezone
 from typing import Any
 import asyncio
@@ -40,8 +40,9 @@ class Conversation:
         """
         return f"|{'ID':^15}|{'Name':^20}|\n|{self.id:^15}|{self.name:^20}|"
     
-    async def _get_chat_response(self, message: str) -> dict:
-        """Invokes the agent with the raw response or error message.
+    async def _get_chat_response(self, messages: list) -> dict:
+        """Invokes the agent with the raw response or error message. Only
+        the last 50 messages is called.
 
         Args:
             message (str): The user's prompt/message to be sent.
@@ -49,10 +50,23 @@ class Conversation:
         Returns:
             dict: The raw response or exception payload.
         """
+        retry_count = GET_RESPONSE_RETRY_COUNT
         try:
             response = await self.agent.ainvoke(
-                input={"messages": message}
+                input={"messages": messages[-MAX_MESSAGES_COUNT:]}
             )
+            # Retry if AIContent is empty with retry counts
+            while response["messages"][-1].content == "" and retry_count > 0 :
+                retry_count -= 1
+                retry_message = {
+                    "role": "system",
+                    "content": "You returned an empty content final response. Please try again.",
+                    "timestamp": datetime.now(timezone.utc).isoformat()
+                }
+                retry_response = await self.agent.ainvoke(
+                    input={"messages": messages[-MAX_MESSAGES_COUNT:].append(retry_message)}
+                )
+                response = retry_response
         except Exception as e:
             return {
                 "type": "error",
@@ -75,11 +89,7 @@ class Conversation:
             "content": message,
             "timestamp": datetime.now(timezone.utc).isoformat()
             })
-        response = await self._get_chat_response({
-            "role": "user",
-            "content": message,
-            "timestamp": datetime.now(timezone.utc).isoformat()
-            })
+        response = await self._get_chat_response(self.messages)
         self.messages.append({
             "role": "assistant",
             "content": response["messages"][-1].content,
@@ -112,11 +122,14 @@ class Conversation:
 
 if __name__ == '__main__':
     asyncio.set_event_loop(asyncio.new_event_loop())
-    agent_instance = Agent(OLLAMA_MODEL, [get_weather], prompts["purpose"], middleware=None, debug=True)
+    agent_instance = Agent(OLLAMA_MODEL, [get_weather], taddakur_agent, middleware=None, debug=True)
     agent = agent_instance.graph
     prompt = input("> ")
     conversation_instance = Conversation(id="1", name="Untitled", agent=agent)
     while prompt != "/bye":
+        if prompt == "":
+            prompt = input("> ")
+            continue
         if prompt[0] == "/":      
             if prompt == "/history":
                 print(f"<hist>\n{conversation_instance.get_chat_history()}\n</hist>")
