@@ -122,7 +122,7 @@ class Conversation:
 
 if __name__ == '__main__':
     asyncio.set_event_loop(asyncio.new_event_loop())
-    agent_instance = Agent(OLLAMA_MODEL, [get_weather], taddakur_agent, middleware=None, debug=True)
+    agent_instance = Agent(OLLAMA_MODEL, [get_weather], taddakur_agent, middleware=None, debug=False)
     agent = agent_instance.graph
     prompt = input("> ")
     conversation_instance = Conversation(id="1", name="Untitled", agent=agent)
