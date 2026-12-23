@@ -1,4 +1,4 @@
--- 02_indexes_triggers.sql
+-- 03_indexes_triggers.sql
 -- Create performance indexes and trigger functions
 
 -- ── 1. PERFORMANCE INDEXES  ───────────────────────────────────────────────────────────
@@ -23,12 +23,28 @@ CREATE INDEX IF NOT EXISTS idx_facts_title_archived ON facts (title) WHERE statu
 -- Episodes
 CREATE INDEX IF NOT EXISTS idx_episodes_title ON episodes (title);
 
--- Consolidation RUns
+-- Consolidation Runs
 CREATE INDEX IF NOT EXISTS idx_consolidation_runs_trigger_scheduled ON consolidation_runs (trigger) WHERE trigger = "scheduled";
 CREATE INDEX IF NOT EXISTS idx_consolidation_runs_trigger_auto ON consolidation_runs (trigger) WHERE trigger = "auto";
 CREATE INDEX IF NOT EXISTS idx_consolidation_runs_trigger_manual ON consolidation_runs (trigger) WHERE trigger = "manual";
 
 -- ── 2. Tiggers ───────────────────────────────────────────────────────────
-CREATE TRIGGER messages_ai AFTER INSERT ON messages BEGIN
-  INSERT INTO v_messages(rowid, content) VALUES (new.id, new.content);
+CREATE TRIGGER add_to_messages_fts AFTER INSERT ON messages BEGIN
+  INSERT INTO messages_fts(role, content) VALUES (NEW.role, NEW.content);
+END;
+
+CREATE TRIGGER add_to_inbox_fts AFTER INSERT ON inbox BEGIN
+  INSERT INTO inbox_fts(kind, content) VALUES (NEW.kind, NEW.content);
+END;
+
+CREATE TRIGGER add_to_facts_fts AFTER INSERT ON facts BEGIN
+  INSERT INTO facts_fts(title, content) VALUES (NEW.title, NEW.content);
+END;
+
+CREATE TRIGGER add_to_topics_fts AFTER INSERT ON topics BEGIN
+  INSERT INTO topics_fts(name, description) VALUES (NEW.name, NEW.description);
+END;
+
+CREATE TRIGGER add_to_episodes_fts AFTER INSERT ON episodes BEGIN
+  INSERT INTO episodes_fts(title, summary) VALUES (NEW.title, NEW.summary);
 END;
